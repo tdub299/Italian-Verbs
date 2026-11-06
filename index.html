@@ -136,7 +136,7 @@ td.pr{color:var(--muted);white-space:nowrap}
 /* practice */
 .prac{display:grid;gap:18px;max-width:760px}
 .controls{display:grid;gap:10px}
-.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
 .mode{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:10px 12px;text-align:left;cursor:pointer;display:grid;gap:2px}
 .mode b{font-size:.95rem}
 .mode small{color:var(--muted);font-size:.8rem;line-height:1.3}
@@ -170,6 +170,10 @@ td.pr{color:var(--muted);white-space:nowrap}
 .note{font-family:var(--body);font-size:.95rem;color:var(--muted)}
 .thinking{color:var(--muted);font-style:italic;font-family:var(--body)}
 .claude-off{font-family:var(--body);font-size:.9rem;color:var(--muted)}
+/* translation popup for highlighted prompt words */
+.gloss{position:absolute;z-index:10;width:max-content;max-width:min(340px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--accent);border-radius:var(--r);box-shadow:0 6px 20px rgb(0 0 0 / .18);padding:10px 12px;display:grid;gap:6px;font-size:.95rem}
+.gloss[hidden]{display:none}
+.gloss small{color:var(--muted);font-size:.85rem}
 
 @media (max-width:760px){
   .verbs{grid-template-columns:1fr}
@@ -388,9 +392,11 @@ td.pr{color:var(--muted);white-space:nowrap}
       <button class="btn ghost" type="button" id="skip">Skip</button>
     </div>
     <div class="card" id="card"></div>
+    <p class="note">Tip: highlight any word in the question to see its translation.</p>
   </div>
 </section>
 </main>
+<div class="gloss" id="gloss" role="status" hidden></div>
 
 <script>
 /* ---------------- data ---------------- */
@@ -596,6 +602,163 @@ const FREE = [
  ["talk","Say what you and your travel partner like to do on holiday.","Ci piace mangiare bene e camminare in città."],
  ["talk","Explain you have to go because your train leaves at eight.","Devo andare perché il treno parte alle otto."]
 ];
+// [group, word, English, forms as written in S (default: the word minus its article)]. Distractors come from the same group; every word must appear in a sentence in S.
+const WORDS = [
+ ["inf","ripetere","to repeat"],
+ ["inf","sedersi","to sit down",["sederci"]],
+ ["inf","sbrigarsi","to hurry",["sbrigarci"]],
+ ["noun","l'acqua","water"],
+ ["noun","l'albergo","hotel"],
+ ["noun","l'alcol","alcohol"],
+ ["noun","l'amico","friend"],
+ ["noun","il banco","counter (at a bar)"],
+ ["noun","il bicchiere","glass (for drinking)"],
+ ["noun","la borsa","bag"],
+ ["noun","il caffè","coffee, espresso"],
+ ["noun","la carne","meat"],
+ ["noun","la carta","card (for paying)"],
+ ["noun","la casa","home, house"],
+ ["noun","la cassa","till, checkout"],
+ ["noun","il colore","colour"],
+ ["noun","il concerto","concert"],
+ ["noun","i contanti","cash"],
+ ["noun","il conto","bill, check"],
+ ["noun","il cornetto","croissant"],
+ ["noun","la cucina","kitchen"],
+ ["noun","domenica","Sunday"],
+ ["noun","il Duomo","cathedral"],
+ ["noun","l'etto","100 grams",["etti"]],
+ ["noun","la fame","hunger"],
+ ["noun","il favore","favour (per favore = please)"],
+ ["noun","fine","end (fine settimana = weekend)"],
+ ["noun","la fretta","hurry"],
+ ["noun","l'inglese","English (the language)"],
+ ["noun","l'italiano","Italian (the language)"],
+ ["noun","il latte","milk"],
+ ["noun","la madre","mother"],
+ ["noun","la mancia","tip (for service)"],
+ ["noun","il mare","sea, seaside"],
+ ["noun","il menù","menu"],
+ ["noun","il minuto","minute",["minuti"]],
+ ["noun","la montagna","mountain, the mountains"],
+ ["noun","il museo","museum"],
+ ["noun","il negozio","shop",["negozio","negozi"]],
+ ["noun","la noce","nut",["noci"]],
+ ["noun","i nonni","grandparents"],
+ ["noun","l'occhiata","look, glance"],
+ ["noun","l'ora","hour, time"],
+ ["noun","la partita","match, game"],
+ ["noun","la passeggiata","walk, stroll"],
+ ["noun","la pelle","leather"],
+ ["noun","il pesce","fish"],
+ ["noun","la piazza","square"],
+ ["noun","il proprietario","owner"],
+ ["noun","il prosciutto","cured ham"],
+ ["noun","la ragione","reason (avere ragione = to be right)"],
+ ["noun","il regalo","present, gift"],
+ ["noun","il ristorante","restaurant"],
+ ["noun","il sandalo","sandal",["sandali"]],
+ ["noun","la scarpa","shoe",["scarpe"]],
+ ["noun","lo sconto","discount"],
+ ["noun","il secondo","main course"],
+ ["noun","il servizio","service"],
+ ["noun","la sete","thirst"],
+ ["noun","la settimana","week"],
+ ["noun","la soia","soy"],
+ ["noun","la sorella","sister"],
+ ["noun","la stazione","station"],
+ ["noun","la taglia","size (of clothes)"],
+ ["noun","il tavolo","table"],
+ ["noun","il treno","train"],
+ ["noun","l'ufficio","office"],
+ ["noun","la vacanza","holiday, vacation"],
+ ["noun","venerdì","Friday"],
+ ["noun","il vino","wine"],
+ ["adj","allergico","allergic"],
+ ["adj","altro","other, else"],
+ ["adj","buono","good",["buon"]],
+ ["adj","buonissimo","very good, delicious"],
+ ["adj","caldo","hot"],
+ ["adj","caro","expensive"],
+ ["adj","chiuso","closed"],
+ ["adj","frizzante","sparkling"],
+ ["adj","grande","big"],
+ ["adj","incluso","included"],
+ ["adj","medio","medium",["media"]],
+ ["adj","mio","my",["mia","miei"]],
+ ["adj","napoletano","Neapolitan",["napoletana"]],
+ ["adj","ottimo","excellent"],
+ ["adj","pronto","ready",["pronti"]],
+ ["adj","prossimo","next",["prossima"]],
+ ["adj","questo","this, these",["questo","queste","questi"]],
+ ["adj","stanco","tired"],
+ ["adj","ultimo","last"],
+ ["adv","ancora","yet, still"],
+ ["adv","bene","well"],
+ ["adv","davanti","in front"],
+ ["adv","domani","tomorrow"],
+ ["adv","fuori","outside, out"],
+ ["adv","grazie","thank you"],
+ ["adv","non","not"],
+ ["adv","oggi","today"],
+ ["adv","più","more"],
+ ["adv","poco","a little, not much",["poco","po"]],
+ ["adv","presto","early, soon"],
+ ["adv","qui","here"],
+ ["adv","sempre","always"],
+ ["adv","sì","yes"],
+ ["adv","solo","only, just"],
+ ["adv","stamattina","this morning"],
+ ["adv","stasera","tonight, this evening"],
+ ["adv","subito","right away"],
+ ["adv","tardi","late"],
+ ["adv","troppo","too, too much"],
+ ["adv","vicino","near, nearby"],
+ ["func","a","at, to",["a","al","alla","alle","all"]],
+ ["func","che","what, that"],
+ ["func","chi","who"],
+ ["func","ci","us, to us (ci penso = I'll think about it)"],
+ ["func","come","how"],
+ ["func","con","with"],
+ ["func","cosa","what"],
+ ["func","di","of",["di","della","d"]],
+ ["func","dove","where",["dov"]],
+ ["func","in","in"],
+ ["func","io","I"],
+ ["func","lo","it, him"],
+ ["func","mi","me, to me"],
+ ["func","noi","we, us"],
+ ["func","per","for"],
+ ["func","quanto","how much"],
+ ["func","ti","you, to you (friend)"],
+ ["func","tra","in (time from now), between"],
+ ["num","due","two"],
+ ["num","otto","eight"],
+ ["num","nove","nine"],
+ ["num","dieci","ten"],
+ ["place","il Colosseo","the Colosseum"],
+ ["place","Firenze","Florence"],
+ ["place","Milano","Milan"],
+ ["place","Roma","Rome"],
+ ["place","la Sicilia","Sicily"],
+ ["place","Venezia","Venice"]
+];
+// words the popup can translate but the quiz doesn't ask about: [Italian, English]
+const GLOSS_ONLY = [
+ ["il","the"],["lo","the"],["la","the"],["la","it, her"],["i","the"],["le","the"],["le","to you (polite)"],["l","the"],["gli","the"],
+ ["un","a, an"],["uno","a, an"],["una","a, an"],["una","one"],["e","and"],["ma","but"],["o","or"],["si","oneself, one"],["per favore","please"],
+ ["tu","you (friend)"],["lui","he"],["lei","she"],["Lei","you (polite)"],["voi","you all"],["loro","they"],
+ ["cappuccino","cappuccino"],["cappuccini","cappuccinos"],["spritz","spritz"],["pizza","pizza"],["bar","bar"],["barista","barista"],
+ ["Alex","a name"],["Marco","a name"],["fork","English for la forchetta"]
+];
+// English forms the popup can't get to by trimming an ending
+const EN_ALIAS = {am:"be",is:"be",are:"be","i'm":"be","it's":"be","he's":"be","she's":"be","you're":"be","we're":"be","they're":"be","who's":"be","what's":"be",
+ "don't":"not","doesn't":"not","isn't":"not","aren't":"not",has:"have",does:"do",could:"can",would:"want","i'll":"i","we'll":"we","you'll":"you","she'll":"she",left:"leave",bought:"buy"};
+// English words in the prompts that have no single gloss above
+const EN_EXTRA = {like:"piacere",thirsty:"avere sete",hungry:"avere fame",right:"avere ragione",much:"quanto, troppo",weekend:"il fine settimana",prosciutto:"il prosciutto",
+ by:"con",bigger:"più grande",smaller:"più piccolo",four:"quattro",scarf:"la sciarpa",your:"tuo, Suo",fine:"bene",waiter:"il cameriere",owe:"dovere",start:"cominciare",
+ slowly:"lentamente",because:"perché",if:"se",then:"poi",new:"nuovo",them:"loro",so:"sì",about:"di",someone:"qualcuno",something:"qualcosa",anything:"qualcosa",
+ thing:"la cosa",long:"lungo",food:"il cibo",money:"i soldi",travel:"il viaggio",friend:"l'amico","o'clock":"alle"};
 
 /* ---------------- grammar engine ---------------- */
 const END = {are:["o","i","a","iamo","ate","ano"], ere:["o","i","e","iamo","ete","ono"], ire:["o","i","e","iamo","ite","ono"], isc:["isco","isci","isce","iamo","ite","iscono"]};
@@ -651,6 +814,67 @@ const SENT = S.map(([s,v,p,it,en,alt,h],idx)=>{
 function markSentence(q, cls="mark"){
   if(q.at<0) return esc(q.it);
   return esc(q.it.slice(0,q.at)) + `<${cls}>` + esc(q.it.slice(q.at,q.at+q.form.length)) + `</${cls}>` + esc(q.it.slice(q.at+q.form.length));
+}
+
+/* words: every infinitive plus the vocabulary, each linked to the sentences that use it */
+const WORD = [
+  ...Object.values(V).map(v=>({g:"inf",it:v.inf,en:v.en,bare:v.inf,sents:SENT.filter(s=>s.v===v.inf)})),
+  ...WORDS.map(([g,it,en,forms])=>{
+    const bare = it.replace(/^(il|lo|la|i) |^l'/,""), fs = forms || [bare.toLowerCase()];
+    const sents = SENT.flatMap(s=>{ for(const f of fs){ const at=locate(s.it,f); if(at>=0) return [{...s,at,form:f}]; } return []; });
+    if(!sents.length) console.warn("word not in any sentence", it);
+    return {g,it,en,bare,sents};
+  })
+];
+const glosses = w => w.en.replace(/\(.*?\)/g,"").split(",").map(x=>x.trim().toLowerCase());
+// two words whose English overlaps ("to stay") can't sit side by side as answer choices
+const clash = (a,b) => { const g=glosses(b); return a===b || glosses(a).some(x=>g.includes(x)); };
+
+/* highlight lookup: Italian word -> what it means, English word -> Italian words */
+const IT_LOOK = new Map(), EN_LOOK = new Map();
+function addIt(form, head, en, who){
+  const k = form.toLowerCase(), m = IT_LOOK.get(k) || new Map(); IT_LOOK.set(k,m);
+  const e = m.get(head) || {head,en:[],who:[]}; m.set(head,e);
+  if(!e.en.includes(en)) e.en.push(en);
+  if(who && !e.who.includes(who)) e.who.push(who);
+}
+function addEn(word, it, weak){
+  const k = word.toLowerCase(), e = EN_LOOK.get(k) || {strong:[],weak:[]}; EN_LOOK.set(k,e);
+  const l = weak ? e.weak : e.strong; if(!l.includes(it)) l.push(it);
+}
+const EN_SKIP = new Set("to a an the at for in of out much not right this from now up down".split(" "));
+function addGlosses(en, it){
+  for(const g of glosses({en})){
+    const t = g.replace(/^(to|the|a|an) /,"");
+    addEn(t,it);
+    if(t.includes(" ")) t.split(" ").filter(x=>!EN_SKIP.has(x)).forEach(x=>addEn(x,it,true));
+  }
+}
+for(const v of Object.values(V)){
+  addIt(v.inf,v.inf,v.en,"infinitive");
+  v.forms.forEach((f,i)=>addIt(f.split(" ").pop(),v.inf,v.en,PERSONS[i]));
+}
+WORDS.forEach(([g,it,en,forms])=>{ const bare=it.replace(/^(il|lo|la|i) |^l'/,""); (forms||[bare]).forEach(f=>addIt(f,it,en)); });
+GLOSS_ONLY.forEach(([it,en])=>addIt(it,it,en));
+[...WORD.map(w=>[w.it,w.en]),...GLOSS_ONLY].forEach(([it,en])=>addGlosses(en,it));
+Object.entries(EN_EXTRA).forEach(([en,it])=>it.split(", ").forEach(x=>addEn(en,x)));
+function lookEn(tok){
+  const t = EN_ALIAS[tok] || tok.replace(/'(s|ll|d|ve)$/,"");
+  const tries = [t];
+  for(const [end,sub] of [["ies","y"],["es",""],["s",""],["ing",""],["ing","e"],["ed",""],["ed","e"],["d",""]]) if(t.endsWith(end) && t.length>end.length+1) tries.push(t.slice(0,-end.length)+sub);
+  if(/(.)\1(ing|ed)$/.test(t)) tries.push(t.replace(/(.)\1(ing|ed)$/,"$1")); // sitting -> sit
+  for(const x of tries){ const e=EN_LOOK.get(x); if(e?.strong.length) return e.strong; }
+  for(const x of tries){ const e=EN_LOOK.get(x); if(e?.weak.length) return e.weak; }
+  return null;
+}
+function glossRow(tok, lang){
+  if(lang==="en"){
+    const hit = lookEn(tok);
+    return `<div><b>${esc(tok)}</b> ${hit ? esc(hit.slice(0,4).join(", ")) : `<small>not in this app's word list</small>`}</div>`;
+  }
+  const hit = IT_LOOK.get(tok);
+  if(!hit) return `<div><b>${esc(tok)}</b> <small>not in this app's word list</small></div>`;
+  return [...hit.values()].map(e=>`<div><b>${esc(tok)}</b> ${esc(e.en.join("; "))}${e.head.toLowerCase()!==tok||e.who.length?` <small>${esc([e.head.toLowerCase()!==tok?e.head:"",e.who.join(", ")].filter(Boolean).join(" · "))}</small>`:""}</div>`).join("");
 }
 
 /* ---------------- utils ---------------- */
@@ -760,13 +984,14 @@ let sample = null, claudeState = "loading";
   claudeState = sample ? "ready" : "off"; if(mode==="free" || mode==="trans") refreshClaudeBits(); })();
 
 const MODES = [
+  ["words","Words","Infinitives and vocabulary"],
   ["conj","Conjugate","One verb, one person"],
   ["gap","Fill the gap","Complete a real sentence"],
   ["trans","Say it in Italian","Translate a whole sentence"],
   ["hear","What did they say?","Understand Italian you hear"],
   ["free","Write freely","Open tasks, checked by Claude"]
 ];
-let mode = store("mode") || "gap", scene = store("scene") || "all", group = "all", focusVerb = null;
+let mode = store("mode") || "gap", scene = store("scene") || "all", group = "all", wordSet = store("wordSet") || "all", focusVerb = null;
 let q = null, answered = false, tally = {n:0,c:0,streak:0};
 function renderModes(){
   $("#modes").innerHTML = MODES.map(([k,n,d])=>`<button class="mode" type="button" data-m="${k}" aria-pressed="${k===mode}"><b>${n}</b><small>${d}</small></button>`).join("");
@@ -775,14 +1000,15 @@ $("#modes").onclick = e=>{ const b=e.target.closest(".mode"); if(!b) return; mod
 function renderFilters(){
   let opts;
   if(mode==="conj") opts = [["all","All verbs"],["irr","Irregular"],["reg","Regular"],["core","Essential"]];
+  else if(mode==="words") opts = [["all","Everything"],["inf","Infinitives"],["vocab","Vocabulary"],...Object.entries(SCENES).map(([k,s])=>[k,s.name])];
   else opts = [["all","All situations"],...Object.entries(SCENES).filter(([k])=>mode!=="free"||k!=="hear").map(([k,s])=>[k,s.name])];
-  const cur = mode==="conj" ? group : scene;
+  const cur = mode==="conj" ? group : mode==="words" ? wordSet : scene;
   let html = opts.map(([k,n])=>`<button class="chip" type="button" data-k="${k}" aria-pressed="${k===cur && !focusVerb}">${n}</button>`).join("");
   if(focusVerb) html += `<button class="chip" type="button" data-k="__focus" aria-pressed="true">Only ${focusVerb} ×</button>`;
   $("#pfilter").innerHTML = html;
 }
 $("#pfilter").onclick = e=>{ const b=e.target.closest(".chip"); if(!b) return; const k=b.dataset.k;
-  if(k==="__focus"){ focusVerb=null; } else { focusVerb=null; if(mode==="conj") group=k; else { scene=k; store("scene",k); } }
+  if(k==="__focus"){ focusVerb=null; } else { focusVerb=null; if(mode==="conj") group=k; else if(mode==="words"){ wordSet=k; store("wordSet",k); } else { scene=k; store("scene",k); } }
   renderFilters(); next(); };
 $("#skip").onclick = ()=>next();
 function renderTally(){ $("#tally").innerHTML = `<span>Correct <b>${tally.c}/${tally.n}</b></span><span>Streak <b>${tally.streak}</b></span>`; }
@@ -794,9 +1020,22 @@ function poolSent(){
   if(q && p.length>1) p = p.filter(s=>s!==q);
   return weighted(p, s=>weight(s.v,s.p));
 }
+const wordKey = w => "word:"+w.it;
+const inSet = w => wordSet==="all" || (wordSet==="inf" ? w.g==="inf" : wordSet==="vocab" ? w.g!=="inf" : w.sents.some(s=>s.s===wordSet));
+function poolWord(){
+  let p = WORD.filter(inSet);
+  if(q && p.length>1) p = p.filter(w=>w!==q);
+  const w = weighted(p, w=>weight(wordKey(w),0));
+  // recognise first; once a word has been right twice it may also come up to type from memory
+  w.dir = (stats[wordKey(w)+"|0"]?.c||0)>=2 && Math.random()<.5 ? "type" : pick(["it","en"]);
+  const inScene = w.sents.filter(s=>s.s===wordSet);
+  w.ex = pick(inScene.length ? inScene : w.sents);
+  return w;
+}
 function next(){
   answered = false;
-  if(mode==="conj"){
+  if(mode==="words") q = poolWord();
+  else if(mode==="conj"){
     let vs = Object.values(V).filter(v=> group==="all" || (group==="irr"&&v.fam==="irr") || (group==="reg"&&v.fam!=="irr") || (group==="core"&&v.tags.includes("core")));
     if(focusVerb) vs=[V[focusVerb]];
     const pairs = vs.flatMap(v=>[0,1,2,3,4,5].map(p=>[v,p])).filter(([v,p])=>!(q && q.v===v.inf && q.p===p && vs.length>1));
@@ -818,23 +1057,45 @@ document.addEventListener("click", e=>{ const b=e.target.closest("[data-ins]"); 
 function personLabel(p){ return p===2 ? pick(["lui","lei","Lei"]) : PERSONS[p]; }
 function renderCard(){
   const c = $("#card");
-  if(mode==="conj"){
+  if(mode==="words"){
+    const kind = q.g==="inf" ? "Infinitive" : "Vocabulary";
+    if(q.dir==="type"){
+      c.innerHTML = `<div class="prompt"><span class="label">Say it in Italian · ${kind}</span>
+        <p class="big" lang="en">${esc(q.en)}</p><p class="muted">Starts with “${esc(q.bare[0])}”</p></div>
+        <form class="answer" id="f"><input id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type the Italian word" aria-label="Your answer"><button class="btn" type="submit">Check</button></form>
+        ${accentBar("ans")}<div id="out"></div>`;
+    } else {
+      const same = shuffle(WORD.filter(w=>w.g===q.g && !clash(q,w)));
+      const rest = shuffle(WORD.filter(w=>(w.g==="inf")===(q.g==="inf") && w.g!==q.g && !clash(q,w)));
+      q.choices = [q];
+      for(const w of [...same,...rest]){ if(q.choices.length===4) break; if(!q.choices.some(x=>clash(x,w))) q.choices.push(w); }
+      q.choices = shuffle(q.choices);
+      const fromIt = q.dir==="it";
+      c.innerHTML = `<div class="prompt"><span class="label">${fromIt?"What does it mean?":"How do you say it?"} · ${kind}</span>
+        <div class="row">${fromIt?spkBtn(q.it):""}<p class="big" lang="${fromIt?"it":"en"}" style="flex:1;min-width:0">${esc(fromIt?q.it:q.en)}</p></div></div>
+        <div class="choices" id="ch">${q.choices.map((w,i)=>`<button class="choice" type="button" data-i="${i}">${esc(fromIt?w.en:w.it)}</button>`).join("")}</div><div id="out"></div>`;
+      $("#ch").onclick = e=>{ const b=e.target.closest(".choice"); if(!b||answered) return; answered=true;
+        const ok = q.choices[+b.dataset.i]===q; record(wordKey(q),0,ok); score(ok);
+        $("#ch").querySelectorAll(".choice").forEach((x,i)=>{ if(q.choices[i]===q) x.classList.add("right"); else if(x===b) x.classList.add("wrong"); });
+        wordSlip(ok?"good":"bad", ok?"Giusto!":"Not quite", []); };
+    }
+  } else if(mode==="conj"){
     const v=V[q.v]; q.label = personLabel(q.p);
     c.innerHTML = `<div class="prompt"><span class="label">Conjugate · ${famLabel(v)}</span>
-      <p class="big"><span class="who">${q.label}</span> + ${v.inf}</p><p class="muted">${v.en} · ${q.label==="Lei"?"you (polite)":PERSON_EN[q.p]}</p></div>
+      <p class="big" lang="it"><span class="who">${q.label}</span> + ${v.inf}</p><p class="muted" lang="en">${v.en} · ${q.label==="Lei"?"you (polite)":PERSON_EN[q.p]}</p></div>
       <form class="answer" id="f"><input id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type the verb form" aria-label="Your answer"><button class="btn" type="submit">Check</button></form>
       ${accentBar("ans")}<div id="out"></div>`;
   } else if(mode==="gap"){
     const before = esc(q.it.slice(0,q.at)), after = esc(q.it.slice(q.at+q.form.length));
     const hint = q.h || `${q.v} · ${PERSONS[q.p]}`;
     c.innerHTML = `<div class="prompt"><span class="label">Fill the gap · ${SCENES[q.s].name}</span>
-      <p class="big">${before}<span class="gap">&nbsp;?&nbsp;</span>${after}</p>
-      <p class="muted">(${esc(hint)}) · ${esc(q.en)}</p></div>
+      <p class="big" lang="it">${before}<span class="gap">&nbsp;?&nbsp;</span>${after}</p>
+      <p class="muted"><span lang="it">(${esc(hint)})</span> · <span lang="en">${esc(q.en)}</span></p></div>
       <form class="answer" id="f"><input id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Missing verb" aria-label="Your answer"><button class="btn" type="submit">Check</button></form>
       ${accentBar("ans")}<div id="out"></div>`;
   } else if(mode==="trans"){
     c.innerHTML = `<div class="prompt"><span class="label">Say it in Italian · ${SCENES[q.s].name}</span>
-      <p class="big">${esc(q.en)}</p>
+      <p class="big" lang="en">${esc(q.en)}</p>
       <details><summary class="muted" style="cursor:pointer">Hint</summary><p class="muted">Use <b>${q.v}</b> (${V[q.v].en}), ${PERSON_EN[q.p]} form.</p></details></div>
       <form class="answer" id="f"><textarea id="ans" autocapitalize="sentences" spellcheck="false" placeholder="Write the whole sentence in Italian" aria-label="Your sentence"></textarea><button class="btn" type="submit">Check</button></form>
       ${accentBar("ans")}<div id="out"></div>`;
@@ -844,7 +1105,7 @@ function renderCard(){
     if(others.length<3) others = shuffle(SENT.filter(s=>s!==q && s.en!==q.en));
     q.choices = shuffle([q, ...others.slice(0,3)]);
     c.innerHTML = `<div class="prompt"><span class="label">What did they say? · ${SCENES[q.s].name}</span>
-      <div class="row">${spkBtn(q.it)}<p class="big" style="flex:1;min-width:0">${esc(q.it)}</p></div></div>
+      <div class="row">${spkBtn(q.it)}<p class="big" lang="it" style="flex:1;min-width:0">${esc(q.it)}</p></div></div>
       <div class="choices" id="ch">${q.choices.map((s,i)=>`<button class="choice" type="button" data-i="${i}">${esc(s.en)}</button>`).join("")}</div><div id="out"></div>`;
     $("#ch").onclick = e=>{ const b=e.target.closest(".choice"); if(!b||answered) return; answered=true;
       const ok = q.choices[+b.dataset.i]===q; record(q.v,q.p,ok); score(ok);
@@ -852,7 +1113,7 @@ function renderCard(){
       slip(ok?"good":"bad", ok?"Capito!":"Not quite", [["Heard",markSentence(q,"b")],["Verb",`${q.form} = ${q.v}, ${PERSONS[q.p]} (${PERSON_EN[q.p]})`]], "", true); };
   } else if(mode==="free"){
     c.innerHTML = `<div class="prompt"><span class="label">Write freely · ${SCENES[q.s].name}</span>
-      <p class="big">${esc(q.task)}</p></div>
+      <p class="big" lang="en">${esc(q.task)}</p></div>
       <form class="answer" id="f"><textarea id="ans" autocapitalize="sentences" spellcheck="false" placeholder="Write it in Italian, one or two sentences" aria-label="Your Italian"></textarea></form>
       ${accentBar("ans")}
       <div class="row"><button class="btn" type="submit" form="f" id="askBtn">Check with Claude</button><button class="btn ghost" type="button" id="modelBtn">Show a model answer</button></div>
@@ -882,6 +1143,12 @@ function slip(kind, title, lines, note, withNext, extra=""){
     ${withNext?`<div class="row"><button class="btn" type="button" id="nextBtn">Next</button></div>`:""}</div>`;
   const n=$("#nextBtn"); if(n){ n.onclick=next; n.focus({preventScroll:true}); }
 }
+function wordSlip(kind, title, first, accented){
+  const ex = q.ex, v = q.g==="inf" && V[q.it];
+  slip(kind, title, [...first,["Word",`<b>${esc(q.it)}</b>`],["Means",esc(q.en)],["Sentence",markSentence(ex,"b")],["English",esc(ex.en)]],
+    accented ? ACC_NOTE(q.it) : (v && v.note ? esc(v.note) : ""), true,
+    `<div class="row">${spkBtn(q.it)}<span class="note">The word</span>${spkBtn(ex.it)}<span class="note">The sentence</span></div>`);
+}
 const ACC_NOTE = t => `Correct, but watch the accent: <b>${esc(t)}</b>. Accents can change meaning (è = is, e = and).`;
 
 function check(){
@@ -890,7 +1157,11 @@ function check(){
   if(answered) return next();
   if(!ans) return;
   answered = true;
-  if(mode==="conj" || mode==="gap"){
+  if(mode==="words"){
+    const r = grade(ans,[q.it,q.bare]); const ok = r.g==="exact"||r.g==="accent";
+    record(wordKey(q),0,ok); score(ok);
+    wordSlip(ok?(r.g==="accent"?"warn":"good"):"bad", ok?(r.g==="accent"?"Almost perfect":"Giusto!"):"Not quite", ok?[]:[["You wrote",esc(ans)]], r.g==="accent");
+  } else if(mode==="conj" || mode==="gap"){
     const r = grade(ans,[q.form]); const ok = r.g==="exact"||r.g==="accent";
     record(q.v,q.p,ok); score(ok);
     const v=V[q.v];
@@ -960,6 +1231,26 @@ async function askFree(ans){
   }catch(e){ box.innerHTML = `<p class="note">${esc(claudeErr(e))}</p>`; }
   finally{ b.disabled=false; }
 }
+
+/* highlighting a word in the prompt shows its translation */
+function showGloss(){
+  const tip = $("#gloss"), sel = getSelection();
+  const range = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
+  const start = range && range.startContainer;
+  const box = start && (start.nodeType===1 ? start : start.parentElement).closest(".prompt [lang]");
+  const lang = box && box.getAttribute("lang");
+  const re = lang==="en" ? /[a-z]+(?:'[a-z]+)?/g : /[a-zà-ÿ]+/g;
+  const toks = box ? [...new Set(sel.toString().toLowerCase().replace(/[’‘]/g,"'").match(re) || [])] : [];
+  if(!toks.length){ tip.hidden = true; return; }
+  tip.innerHTML = toks.slice(0,8).map(t=>glossRow(t,lang)).join("") + (toks.length>8 ? `<small>Highlight fewer words to see the rest.</small>` : "");
+  tip.hidden = false;
+  const r = range.getBoundingClientRect(), h = tip.offsetHeight, w = tip.offsetWidth;
+  const below = r.bottom + 8 + h <= innerHeight || r.top - 8 - h < 0;
+  tip.style.top = (below ? r.bottom + 8 : r.top - 8 - h) + scrollY + "px";
+  tip.style.left = Math.max(12, Math.min(r.left, document.documentElement.clientWidth - w - 12)) + scrollX + "px";
+}
+let glossTimer;
+document.addEventListener("selectionchange", ()=>{ clearTimeout(glossTimer); glossTimer = setTimeout(showGloss,150); });
 
 /* ---------------- boot ---------------- */
 renderModes(); renderFilters(); renderTally(); next();

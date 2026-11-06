@@ -5,7 +5,7 @@ A browser app for learning Italian present-tense verbs for travel: restaurants, 
 - **Patterns:** the 10 rules behind present-tense conjugation (-are/-ere/-ire, -isc- verbs, the irregular "boot", piacere, modal verbs).
 - **Verbs:** 53 everyday verbs with full tables, notes and example sentences.
 - **Phrases:** 116 sentences grouped by situation, with text-to-speech.
-- **Practice:** conjugation drills, fill-the-gap, full-sentence translation, listening comprehension, and open writing tasks with model answers.
+- **Practice:** a words quiz (every infinitive plus the vocabulary used in the sentences), conjugation drills, fill-the-gap, full-sentence translation, listening comprehension, and open writing tasks with model answers.
 
 ## Run it
 
@@ -24,3 +24,5 @@ All content lives in the `<script>` block of `index.html`:
 - `VERBS`: infinitive, English, family (`are`/`ere`/`ire`/`isc`/`irr`/`refl`), irregular forms, tags, note. Regular forms are generated.
 - `S`: practice sentences `[scene, verb, person 0-5, Italian, English, accepted alternatives, hint]`.
 - `FREE`: open writing tasks `[scene, task, model answer]`.
+- `WORDS`: quiz vocabulary `[group, word, English, forms as written in S]`. Infinitives from `VERBS` are added automatically.
+- `GLOSS_ONLY`: words the highlight-to-translate popup knows but the quiz doesn't ask about, such as articles.
