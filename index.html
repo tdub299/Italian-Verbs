@@ -175,6 +175,29 @@ td.pr{color:var(--muted);white-space:nowrap}
 .gloss[hidden]{display:none}
 .gloss small{color:var(--muted);font-size:.85rem}
 
+/* conversations */
+.talk{display:grid;gap:16px;max-width:760px}
+#scenes{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.talk-opts{gap:8px 20px;font-size:.92rem;color:var(--muted)}
+.talk-opts label{display:inline-flex;gap:6px;align-items:center}
+.talk-opts select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);max-width:230px}
+.chat{display:grid;gap:10px}
+.msg{max-width:min(88%,520px);padding:10px 14px;border-radius:14px;display:grid;gap:6px}
+.msg.them{background:var(--sunk);justify-self:start;border-bottom-left-radius:4px}
+.msg.me{background:var(--accent-soft);justify-self:end;border-bottom-right-radius:4px}
+.msg .who{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.msg .it{font-size:1.12rem}
+.msg .en{color:var(--muted);font-size:.92rem}
+.msg .ctrl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mini{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 11px;font-size:.82rem;cursor:pointer;min-height:34px}
+.mini[hidden]{display:none}
+.fix{font-size:.88rem;color:var(--muted)}
+.fix.ok{color:var(--good)}
+.fix b{color:var(--fg);font-weight:700}
+.stage{justify-self:center;font-style:italic;color:var(--muted);font-size:.9rem;text-align:center;max-width:50ch}
+.hints{display:grid;gap:6px}
+.hints[hidden]{display:none}
+
 @media (max-width:760px){
   .verbs{grid-template-columns:1fr}
   .vlist{position:static}
@@ -199,6 +222,7 @@ td.pr{color:var(--muted);white-space:nowrap}
       <button role="tab" id="tab-learn" data-view="learn">Patterns</button>
       <button role="tab" id="tab-verbs" data-view="verbs">Verbs</button>
       <button role="tab" id="tab-phrases" data-view="phrases">Phrases</button>
+      <button role="tab" id="tab-talk" data-view="talk">Conversations</button>
       <button role="tab" id="tab-practice" data-view="practice">Practice</button>
     </nav>
   </div>
@@ -378,6 +402,26 @@ td.pr{color:var(--muted);white-space:nowrap}
     <p class="muted">Every practice sentence, grouped by where you'll need it. The highlighted word is the present-tense verb. Tap the speaker to hear it.</p>
   </div>
   <div id="phrases"></div>
+</section>
+
+<!-- ============ CONVERSATIONS ============ -->
+<section class="view" id="view-talk" hidden>
+  <div class="talk">
+    <div style="display:grid;gap:8px;max-width:65ch">
+      <h2>Conversations</h2>
+      <p class="muted">Rehearse the everyday exchanges: listen to the staff first, then type your reply. The staff word things differently each run, and your answers change where the conversation goes.</p>
+    </div>
+    <div class="modes" id="scenes"></div>
+    <div class="row talk-opts">
+      <div class="chips" id="talkModes"></div>
+    </div>
+    <div class="row talk-opts">
+      <label><input type="checkbox" id="optText"> Show the Italian right away</label>
+      <label>Voice <select id="voiceSel"></select></label>
+    </div>
+    <p class="note" id="voiceTip" hidden></p>
+    <div class="card" id="talkCard"></div>
+  </div>
 </section>
 
 <!-- ============ PRACTICE ============ -->
@@ -904,10 +948,16 @@ function grade(ans, accepted){
 
 /* speech */
 const canSpeak = "speechSynthesis" in window;
-function speak(t){
+// prefer the device's downloaded "Enhanced"/"Premium" (Apple) or natural/online (Google, Microsoft) Italian voices over the basic one
+let itVoices = [];
+function voiceRank(v){ const s=(v.name+" "+v.voiceURI).toLowerCase(); return (/premium/.test(s)?4:/enhanced|natural|neural|siri/.test(s)?3:/google|online/.test(s)?2:0) + (/it-it|it_it/.test(v.lang.toLowerCase())?.5:0); }
+function loadVoices(){ itVoices = speechSynthesis.getVoices().filter(v=>/^it/i.test(v.lang)); if(typeof renderVoiceSel==="function") renderVoiceSel(); }
+if(canSpeak){ loadVoices(); speechSynthesis.addEventListener ? speechSynthesis.addEventListener("voiceschanged",loadVoices) : (speechSynthesis.onvoiceschanged=loadVoices); }
+function pickVoice(){ const pref=store("voice"); return itVoices.find(v=>v.voiceURI===pref) || [...itVoices].sort((a,b)=>voiceRank(b)-voiceRank(a))[0]; }
+function speak(t, rate=.9){
   if(!canSpeak) return;
-  try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[«»]/g,"")); u.lang="it-IT"; u.rate=.9;
-    const vo = speechSynthesis.getVoices().find(v=>/^it/i.test(v.lang)); if(vo) u.voice = vo; speechSynthesis.speak(u); }catch(e){}
+  try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[«»]/g,"")); u.lang="it-IT"; u.rate=rate;
+    const vo = pickVoice(); if(vo){ u.voice = vo; u.lang = vo.lang; } speechSynthesis.speak(u); }catch(e){}
 }
 const SPK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const spkBtn = t => canSpeak ? `<button class="icon" type="button" data-say="${esc(t)}" aria-label="Hear it">${SPK}</button>` : "";
@@ -981,7 +1031,7 @@ $("#phrases").innerHTML = Object.entries(SCENES).map(([k,sc])=>`
 /* ---------------- practice ---------------- */
 let sample = null, claudeState = "loading";
 (async()=>{ try{ sample = window.claude ? await window.claude.use("sample") : null; }catch(e){ sample=null; }
-  claudeState = sample ? "ready" : "off"; if(mode==="free" || mode==="trans") refreshClaudeBits(); })();
+  claudeState = sample ? "ready" : "off"; refreshClaudeBits(); })();
 
 const MODES = [
   ["words","Words","Infinitives and vocabulary"],
@@ -1252,8 +1302,439 @@ function showGloss(){
 let glossTimer;
 document.addEventListener("selectionchange", ()=>{ clearTimeout(glossTimer); glossTimer = setTimeout(showGloss,150); });
 
+/* ---------------- conversations ---------------- */
+// Each scene is a small graph of nodes. A node lists what the staff may say (one variant is picked at random,
+// so the wording changes between runs) and the kinds of reply the learner can give; the reply that matches
+// what they typed decides the next node.
+//   say:     [[italian, english], ...], or v => [...] when it depends on this run (totals, party size)
+//   replies: {ex:[[italian, english], ...] example answers, m:[regexes on the normalised answer; each hit scores 1], go, do?(v, answer)}
+//   then:    go straight on to another node (the staff says two things in a row)
+//   stage:   a short scene direction shown before the line
+//   end:     the scene is over
+const UNI = ["zero","uno","due","tre","quattro","cinque","sei","sette","otto","nove","dieci","undici","dodici","tredici","quattordici","quindici","sedici","diciassette","diciotto","diciannove"];
+const DEC = ["","","venti","trenta","quaranta","cinquanta","sessanta","settanta","ottanta","novanta"];
+function numIt(n){
+  if(n<20) return UNI[n];
+  if(n<100){ const d=Math.floor(n/10), u=n%10; let t=DEC[d]; if(u===1||u===8) t=t.slice(0,-1); return t + (u ? (u===3?"tré":UNI[u]) : ""); }
+  return (Math.floor(n/100)===1 ? "cento" : UNI[Math.floor(n/100)]+"cento") + (n%100 ? numIt(n%100) : "");
+}
+function eurIt(c){
+  const e=Math.floor(c/100), k=c%100;
+  if(!e) return numIt(k)+" centesimi";
+  const eu = (e===1 ? "un" : numIt(e).replace(/uno$/,"un")) + " euro";
+  return k ? eu+" e "+numIt(k) : eu;
+}
+const eurEn = c => "€"+(c/100).toFixed(2);
+const NUMW = {uno:1,una:1,solo:1,sola:1,due:2,tre:3,quattro:4,cinque:5,sei:6,sette:7,otto:8};
+function partySize(a){ const m=a.match(/\b(\d+|uno|una|solo|sola|due|tre|quattro|cinque|sei|sette|otto)\b/); return m ? (NUMW[m[1]] || +m[1] || 2) : 2; }
+
+const BAR_ITEMS = [[/macchiato/,130],[/cap+uc+in/,160],[/cornett|brioche/,140],[/acqua/,100],[/caff|espresso/,120]];
+function barAdd(v,a){ let hit=false; for(const [re,p] of BAR_ITEMS){ if(re.test(a)){ if(re.source==="caff|espresso" && /macchiato/.test(a)) continue; v.items.push(p); hit=true; } } if(!hit) v.items.push(120); }
+const barTotal = v => { const s=v.items.reduce((a,b)=>a+b,0); return v.table ? Math.round(s*1.5/10)*10 : s; };
+
+const BYE_REPLY = {ex:[["Grazie, buona giornata!","Thanks, have a good day!"],["Grazie, altrettanto!","Thanks, same to you!"],["Grazie, anche a lei!","Thank you, you too!"]], m:[/grazie|buon|altrettanto|anche a lei|arrivederci|ciao/], go:"fin"};
+const PARTY = [
+  {ex:[["Siamo in due.","There are two of us."],["Siamo in quattro, per favore.","Four of us, please."]], m:[/\b(due|tre|quattro|cinque|sei|sette|otto|siamo|\d+)\b/], go:"seat", do:(v,a)=>v.n=partySize(a)},
+  {ex:[["Sono solo, uno.","Just me, one."],["Una persona, per favore.","One person, please."]], m:[/\b(solo|sola|uno|una persona|io)\b/], go:"seat", do:v=>v.n=1}
+];
+
+const CONVOS = {
+ bar:{name:"Bar & café", who:"Barista", blurb:"Order, counter or table, pay, receipt",
+  role:"barista at the till (la cassa) of a busy Italian café-bar in the morning",
+  tip:"In busy bars you often order and pay at the till first, then hand the receipt (lo scontrino) to the barista at the counter. Standing al banco is cheaper than sitting al tavolo.",
+  ideas:"order something different, ask for a table, add a croissant when they ask “Altro?”, or pay cash",
+  init:demo=>({items:demo?[160,140]:[], table:false}),
+  start:"open",
+  nodes:{
+   open:{say:[["Buongiorno, dica.","Good morning, go ahead."],["Prego, mi dica.","Yes please, tell me."],["Buongiorno! Cosa le do?","Good morning! What can I get you?"],["Ciao, cosa prendi?","Hi, what are you having? (casual)"]],
+    replies:[{ex:[["Un caffè, per favore.","An espresso, please."],["Un cappuccino e un cornetto, per favore.","A cappuccino and a croissant, please."],["Vorrei un caffè macchiato.","I'd like an espresso with a dash of milk."]],
+      m:[/caff|cap+uc+in|cornett|brioche|macchiato|espresso|acqua/], go:"where", do:barAdd}]},
+   where:{say:[["Al banco o al tavolo?","At the counter or at a table?"],["Lo prende al banco o al tavolo?","Having it at the counter or at a table?"],["Banco o tavolo?","Counter or table?"]],
+    replies:[{ex:[["Al banco, grazie.","At the counter, thanks."]], m:[/banco|qui|in piedi/], go:"altro"},
+     {ex:[["Al tavolo, per favore.","At a table, please."],["Possiamo sederci?","Can we sit down?"]], m:[/tavol|seder|siedo|fuori|dentro/], go:"table"}]},
+   table:{say:[["Al tavolo c'è il servizio, costa un po' di più. Va bene?","At a table there's table service, it costs a bit more. Is that OK?"],["Al tavolo il prezzo è diverso, eh. Va bene lo stesso?","The price is different at a table, you know. Still OK?"]],
+    replies:[{ex:[["Sì, va bene.","Yes, that's fine."],["Nessun problema.","No problem."]], m:[/\bsi\b|va bene|nessun problema|ok|certo/], go:"altro", do:v=>v.table=true},
+     {ex:[["Ah, allora al banco.","Ah, the counter then."],["No, va bene il banco.","No, the counter is fine."]], m:[/banco|\bno\b|allora/], go:"altro"}]},
+   altro:{say:[["Altro?","Anything else?"],["Basta così?","Is that all?"],["Nient'altro?","Nothing else?"],["Qualcos'altro?","Something else?"]],
+    replies:[{ex:[["No, basta così, grazie.","No, that's all, thanks."],["Nient'altro, grazie.","Nothing else, thanks."],["Sì, basta così.","Yes, that's all. (answering “Basta così?”)"]], m:[/basta|nient|niente|a posto|e tutto|^no\b/], go:"total"},
+     {ex:[["Sì, anche un cornetto.","Yes, a croissant too."],["Anche una bottiglietta d'acqua, per favore.","A small bottle of water too, please."]], m:[/anche|cornett|brioche|acqua|caff|cap+uc+in/], go:"total", do:barAdd}]},
+   total:{say:v=>{ const t=barTotal(v); return [[`Sono ${eurIt(t)}.`,`That's ${eurEn(t)}.`],[`Allora, ${eurIt(t)}.`,`So, that's ${eurEn(t)}.`],[`Fanno ${eurIt(t)}, grazie.`,`That comes to ${eurEn(t)}, thanks.`]]; },
+    replies:[{ex:[["Posso pagare con la carta?","Can I pay by card?"],["Con carta, per favore.","By card, please."]], m:[/carta|bancomat|\bpos\b|contactless/], go:"card"},
+     {ex:[["Ecco a lei.","Here you are."],["Ecco, in contanti.","Here, in cash."]], m:[/ecco|contanti|tenga|cash/], go:"cash"}]},
+   card:{say:[["Certo, appoggi pure.","Sure, go ahead and tap."],["Sì, avvicini la carta qui.","Yes, hold the card here."],["Prego. Inserisca il PIN, per favore.","Go ahead. Enter your PIN, please."]], then:"receipt"},
+   cash:{say:[["Grazie. Ecco il resto.","Thanks. Here's your change."],["Ha moneta? No? Non fa niente, ecco il resto.","Do you have coins? No? Never mind, here's your change."]], then:"receipt"},
+   receipt:{say:v=>v.table ? [["Ecco lo scontrino. Si sieda pure, glielo porto io.","Here's the receipt. Have a seat, I'll bring it over."]]
+      : [["Ecco lo scontrino. Lo dia al barista.","Here's the receipt. Give it to the barista."],["Lo scontrino, prego. Il banco è lì.","Your receipt. The counter is over there."]],
+    replies:[{ex:[["Grazie!","Thanks!"],["Perfetto, grazie mille.","Perfect, thanks a lot."]], m:[/grazie|perfetto|va bene|ok|gentil/], go:"bye"}]},
+   bye:{say:[["Buona giornata!","Have a good day!"],["Prego, arrivederci!","You're welcome, goodbye!"],["Grazie a lei, buona giornata!","Thank you, have a good day!"]], end:true}
+  }},
+
+ pizza:{name:"Pizzeria", who:"Cameriere", blurb:"Table, drinks, ordering, the bill",
+  role:"waiter at a busy neighbourhood pizzeria in the evening",
+  tip:"The waiter won't bring the bill (il conto) until you ask for it. “Naturale o frizzante?” is about water: still or sparkling. A cover charge (il coperto) on the bill is normal.",
+  ideas:"say you haven't booked, ask what they recommend, ask for more time, or split the bill",
+  init:demo=>({n:2}),
+  start:["quanti","prenot"],
+  nodes:{
+   quanti:{say:[["Buonasera! Quanti siete?","Good evening! How many are you?"],["Buonasera, in quanti siete?","Good evening, how many of you?"],["Ciao ragazzi, quanti siete?","Hi guys, how many?"]], replies:PARTY},
+   prenot:{say:[["Buonasera, avete prenotato?","Good evening, have you booked?"],["Buonasera! Avete una prenotazione?","Good evening! Do you have a reservation?"]],
+    replies:[{ex:[["Sì, a nome Smith.","Yes, under the name Smith."],["Sì, abbiamo prenotato per le otto.","Yes, we booked for eight o'clock."]], m:[/\bsi\b/,/nome|prenot/], go:"booked"},
+     {ex:[["No, non abbiamo prenotato.","No, we haven't booked."],["No. C'è un tavolo per due?","No. Is there a table for two?"]], m:[/\bno\b|non abbiamo|c'e un tavolo/], go:"nobook"}]},
+   booked:{say:[["Perfetto, eccovi. Prego, da questa parte.","Perfect, here you are. This way, please."],["Sì, eccolo. Venite, prego.","Yes, here it is. Come with me, please."]], then:"drinks"},
+   nobook:{say:[["Nessun problema. Quanti siete?","No problem. How many are you?"],["Adesso è pieno, c'è da aspettare dieci minuti. Quanti siete?","It's full right now, there's a ten-minute wait. How many are you?"]], replies:PARTY},
+   seat:{say:v=>v.n===1 ? [["Prego, si accomodi. Ecco il menù.","Please, have a seat. Here's the menu."]]
+      : [["Prego, accomodatevi. Ecco i menù.","Please, have a seat. Here are the menus."],["Venite, c'è un tavolo qui. Ecco il menù.","Come, there's a table here. Here's the menu."]], then:"drinks"},
+   drinks:{say:[["Intanto, cosa vi porto da bere?","In the meantime, what can I bring you to drink?"],["Da bere?","Anything to drink?"],["Cosa prendete da bere?","What are you having to drink?"]],
+    replies:[{ex:[["Una bottiglia d'acqua, per favore.","A bottle of water, please."],["Dell'acqua, grazie.","Some water, thanks."]], m:[/acqua/], go:"water"},
+     {ex:[["Due birre, per favore.","Two beers, please."],["Una birra, grazie.","A beer, thanks."]], m:[/birr/], go:"beer"},
+     {ex:[["Un quarto di vino rosso della casa.","A quarter-litre of the house red."],["Mezzo litro di bianco della casa.","Half a litre of the house white."]], m:[/vino|rosso|bianco/], go:"order"}]},
+   water:{say:[["Naturale o frizzante?","Still or sparkling?"],["Liscia o gassata?","Still or fizzy?"]],
+    replies:[{ex:[["Naturale, grazie.","Still, thanks."],["Liscia.","Still."]], m:[/natural|liscia|normale|senza gas/], go:"order"},
+     {ex:[["Frizzante, per favore.","Sparkling, please."],["Gassata.","Fizzy."]], m:[/frizzant|gassat|con gas|mossa/], go:"order"}]},
+   beer:{say:[["Piccola o media?","Small or medium?"],["Alla spina o in bottiglia?","On tap or bottled?"]],
+    replies:[{ex:[["Media, grazie.","Medium, thanks."],["Piccola.","Small."]], m:[/piccol|medi|grand/], go:"order"},
+     {ex:[["Alla spina.","On tap."],["In bottiglia, grazie.","Bottled, thanks."]], m:[/spina|bottigli/], go:"order"}]},
+   order:{say:[["Avete deciso?","Have you decided?"],["Siete pronti per ordinare?","Are you ready to order?"],["Allora, cosa vi porto?","So, what can I bring you?"]],
+    replies:[{ex:[["Una margherita, per favore.","A margherita, please."],["Per me una diavola.","A diavola (spicy salami) for me."],["Una capricciosa e una quattro formaggi.","A capricciosa and a four-cheese."]], m:[/margherita|diavola|capricciosa|formaggi|marinara|funghi|prosciutto|pizz/], go:"more"},
+     {ex:[["Cosa ci consiglia?","What do you recommend?"],["Qual è la specialità della casa?","What's the house specialty?"]], m:[/consigli|specialita|cosa e buono/], go:"rec"},
+     {ex:[["Non ancora, un attimo.","Not yet, just a moment."],["Ci dà ancora un minuto?","Could you give us another minute?"]], m:[/ancora|attimo|minuto|momento/], go:"wait"}]},
+   wait:{say:[["Certo, nessun problema. Torno tra un attimo.","Sure, no problem. I'll be back in a moment."],["Fate con calma.","Take your time."]], then:"order2"},
+   order2:{stage:"A few minutes later…", say:[["Allora, avete deciso?","So, have you decided?"],["Ditemi.","Go ahead."]], replies:null},
+   rec:{say:[["La pizza con burrata e pomodorini è molto buona. È la nostra specialità.","The pizza with burrata and cherry tomatoes is very good. It's our specialty."],["Vi consiglio la bufalina, con mozzarella di bufala.","I recommend the bufalina, with buffalo mozzarella."]],
+    replies:[{ex:[["Va bene, la prendo.","OK, I'll have that."],["Perfetto, prendiamo quella.","Perfect, we'll have that one."]], m:[/prend|va bene|perfetto|\bok\b|^si\b/], go:"more"},
+     {ex:[["No, grazie. Una margherita.","No, thanks. A margherita."],["Preferisco una diavola.","I'd rather have a diavola."]], m:[/margherita|diavola|preferisco|^no\b/], go:"more"}]},
+   more:{say:[["Perfetto. Altro?","Perfect. Anything else?"],["Benissimo. Qualcos'altro? Un antipasto?","Very good. Anything else? A starter?"]],
+    replies:[{ex:[["No, va bene così, grazie.","No, that's fine, thanks."],["Basta così.","That's all."]], m:[/basta|va bene cosi|a posto|^no\b/], go:"eat"},
+     {ex:[["Anche delle patatine fritte.","Some fries too."],["Sì, un antipasto misto.","Yes, a mixed starter."]], m:[/patatine|antipast|insalat|anche|suppli|fritt/], go:"eat"}]},
+   eat:{say:[["Ecco le pizze. Buon appetito!","Here are the pizzas. Enjoy your meal!"],["Ecco a voi. Buon appetito!","Here you are. Enjoy!"]], then:"check"},
+   check:{stage:"Twenty minutes later…", say:[["Tutto bene?","Everything OK?"],["Tutto a posto?","All good?"],["Com'era? Vi è piaciuta?","How was it? Did you like it?"]],
+    replies:[{ex:[["Sì, buonissima, grazie!","Yes, delicious, thanks!"],["Tutto ottimo, grazie.","Everything was excellent, thanks."]], m:[/\bsi\b|buon|ottim|tutto|bene|piaciut/], go:"dessert"}]},
+   dessert:{say:[["Volete un dolce? Un caffè?","Would you like dessert? A coffee?"],["Vi porto qualcos'altro? Dolce, caffè, amaro?","Can I bring you anything else? Dessert, coffee, an amaro?"]],
+    replies:[{ex:[["Un tiramisù, per favore.","A tiramisù, please."],["Due caffè, grazie.","Two coffees, thanks."]], m:[/tiramisu|dolce|caff|panna cotta|amaro|limoncello|gelato/], go:"served"},
+     {ex:[["No, grazie. Il conto, per favore.","No thanks. The bill, please."],["Ci porta il conto?","Could you bring us the bill?"]], m:[/conto/], go:"bill"},
+     {ex:[["No, grazie.","No, thank you."]], m:[/^no\b(?!.*conto)/], go:"nothanks"}]},
+   served:{say:[["Ecco a voi.","Here you are."],["Ecco il tiramisù e i caffè.","Here's the tiramisù and the coffees."]], then:"waitbill"},
+   nothanks:{say:[["Va bene, come volete.","OK, as you like."]], then:"waitbill"},
+   waitbill:{stage:"The waiter won't bring the bill until you ask. Catch their eye…", say:[],
+    replies:[{ex:[["Scusi! Il conto, per favore.","Excuse me! The bill, please."],["Ci porta il conto, per favore?","Could you bring us the bill, please?"]], m:[/conto/], go:"bill"}]},
+   bill:{say:[["Ecco il conto. Pagate insieme o separati?","Here's the bill. Paying together or separately?"],["Subito. Pagate tutto insieme?","Right away. Are you paying all together?"]],
+    replies:[{ex:[["Insieme, con la carta.","Together, by card."],["Paghiamo insieme.","We'll pay together."]], m:[/insieme|tutto|\bsi\b|unico/], go:"pay"},
+     {ex:[["Separati, per favore.","Separately, please."],["Paghiamo separatamente.","We'll pay separately."]], m:[/separat|ognuno|divid|\bno\b/], go:"sep"}]},
+   sep:{say:[["Va bene. Allora, lei cos'ha preso?","OK. So, what did you have?"]],
+    replies:[{ex:[["Una margherita e una birra.","A margherita and a beer."],["Io ho preso la diavola e l'acqua.","I had the diavola and the water."]], m:[/./], go:"pay"}]},
+   pay:{say:[["Carta o contanti?","Card or cash?"],["Come pagate?","How are you paying?"]],
+    replies:[{ex:[["Con la carta.","By card."]], m:[/carta|bancomat|\bpos\b/], go:"done"},{ex:[["In contanti.","In cash."]], m:[/contanti|cash/], go:"done"}]},
+   done:{say:[["Grazie mille, buona serata!","Thanks a lot, have a nice evening!"],["Grazie a voi! Arrivederci, buona serata.","Thank you! Goodbye, have a good evening."]],
+    replies:[{ex:[["Grazie, buona serata!","Thanks, good evening!"],["Grazie, arrivederci!","Thanks, goodbye!"]], m:[/grazie|buona|arrivederci|ciao/], go:"fin"}]},
+   fin:{say:[], end:true}
+  }},
+
+ shop:{name:"Grocery checkout", who:"Cassiera", blurb:"Bag, loyalty card, card or cash",
+  role:"cashier at a supermarket checkout",
+  tip:"Bags cost a few cents, so you'll be asked if you want one. “La tessera” is the store loyalty card. Paying cash, you may be asked for exact coins (gli spiccioli).",
+  ideas:"ask how much the bag is, ask what the tessera is, or pay cash",
+  init:()=>({tot:pick([1840,2365,935,1210,3170,640])}),
+  start:"open",
+  nodes:{
+   open:{say:[["Buongiorno.","Good morning."],["Salve!","Hello!"],["Buonasera.","Good evening."]],
+    replies:[{ex:[["Buongiorno!","Good morning!"],["Salve.","Hello."]], m:[/giorno|salve|sera|ciao/], go:"bag"}]},
+   bag:{say:[["Le serve una busta?","Do you need a bag?"],["Vuole la busta?","Do you want a bag?"],["Busta?","Bag?"],["Sacchetto?","Bag?"]],
+    replies:[{ex:[["Sì, una, grazie.","Yes, one, thanks."],["Sì, per favore.","Yes, please."]], m:[/\bsi\b|una|due/], go:"tessera"},
+     {ex:[["No, grazie, ho la mia.","No thanks, I have my own."],["No, non serve.","No, no need."]], m:[/\bno\b|non serve|ho la mia|borsa/], go:"tessera"},
+     {ex:[["Quanto costa?","How much is it?"]], m:[/quanto/], go:"bagprice"}]},
+   bagprice:{say:[["Dieci centesimi.","Ten cents."],["Quindici centesimi.","Fifteen cents."]],
+    replies:[{ex:[["Va bene, una.","OK, one."],["Sì, una, grazie.","Yes, one, thanks."]], m:[/\bsi\b|una|va bene/], go:"tessera"},
+     {ex:[["No, grazie.","No, thanks."]], m:[/\bno\b/], go:"tessera"}]},
+   tessera:{say:[["Ha la tessera?","Do you have the loyalty card?"],["Ha la carta fedeltà?","Do you have the loyalty card?"],["Ha la nostra carta?","Do you have our card?"]],
+    replies:[{ex:[["No, non ce l'ho.","No, I don't have it."],["No, mi dispiace.","No, sorry."]], m:[/\bno\b|non ce l|dispiace/], go:"total"},
+     {ex:[["Che cos'è?","What is it?"],["Scusi, non capisco.","Sorry, I don't understand."]], m:[/che cos|cos e|cosa e|capisc|scusi/], go:"whatcard"},
+     {ex:[["Sì, eccola.","Yes, here it is."]], m:[/\bsi\b|eccola/], go:"total"}]},
+   whatcard:{say:[["È la carta fedeltà del supermercato, per gli sconti. Non importa.","It's the supermarket's loyalty card, for discounts. Never mind."],["È la carta per i punti e gli sconti. Non fa niente.","It's the card for points and discounts. Doesn't matter."]], then:"total"},
+   total:{say:v=>[[`Sono ${eurIt(v.tot)}.`,`That's ${eurEn(v.tot)}.`],[`Fanno ${eurIt(v.tot)}. Contanti o carta?`,`That comes to ${eurEn(v.tot)}. Cash or card?`],[`Allora, ${eurIt(v.tot)}.`,`So, ${eurEn(v.tot)}.`]],
+    replies:[{ex:[["Con la carta.","By card."],["Posso pagare con la carta?","Can I pay by card?"]], m:[/carta|bancomat|\bpos\b|contactless/], go:"card"},
+     {ex:[["In contanti.","In cash."],["Ecco a lei.","Here you are."]], m:[/contanti|ecco|tenga|cash/], go:"cash"}]},
+   card:{say:[["Prego, inserisca la carta. Il PIN, per favore.","Please insert your card. Your PIN, please."],["Può appoggiare la carta qui.","You can tap the card here."]], then:"receipt"},
+   cash:{say:v=>{ const k=v.tot%100; return [["Ha spiccioli?","Do you have any small change?"], ...(k?[[`Ha ${numIt(k)} centesimi?`,`Do you have ${k} cents?`]]:[])]; },
+    replies:[{ex:[["Sì, ecco.","Yes, here."],["Sì, eccoli.","Yes, here they are."]], m:[/\bsi\b|ecco/], go:"change"},
+     {ex:[["No, mi dispiace.","No, sorry."],["No, non ce li ho.","No, I don't have them."]], m:[/\bno\b|non ce|dispiace/], go:"change"}]},
+   change:{say:[["Ecco il resto.","Here's your change."],["Non si preoccupi. Ecco il resto.","Don't worry. Here's your change."]], then:"receipt"},
+   receipt:{say:[["Ecco lo scontrino. Buona giornata!","Here's your receipt. Have a good day!"],["Arrivederci, buona giornata!","Goodbye, have a good day!"],["Grazie e buona serata!","Thanks, and have a good evening!"]], replies:[BYE_REPLY]},
+   fin:{say:[], end:true}
+  }},
+
+ deli:{name:"Deli counter", who:"Salumiere", blurb:"Your number, etti, tasting, “Altro?”",
+  role:"person serving at the deli counter (il banco salumi e formaggi) of an Italian supermarket",
+  tip:"Take a number from the machine and wait to be called. Meat and cheese are sold by the etto (100 g): due etti = 200 g. The server will often cut a little over and ask if that's OK.",
+  ideas:"order cheese and taste it, ask for prosciutto without saying which kind, ask for a bit less, or keep adding things",
+  init:()=>({}),
+  start:"open",
+  nodes:{
+   open:{stage:"You took a number. The display flips to yours…", say:[["Numero quarantadue!","Number forty-two!"],["Chi ha il quarantadue?","Who has forty-two?"],["Avanti il prossimo. A chi tocca?","Next, please. Whose turn is it?"],["Tocca a lei?","Is it your turn?"]],
+    replies:[{ex:[["Io! Tocca a me.","Me! It's my turn."],["Sì, sono io.","Yes, that's me."]], m:[/\b(io|me|si|sono io|eccomi)\b/], go:"dica"}]},
+   dica:{say:[["Buongiorno, dica.","Good morning, go ahead."],["Cosa le do?","What can I give you?"],["Prego, mi dica.","Please, tell me."]],
+    replies:[{ex:[["Vorrei due etti di prosciutto crudo.","I'd like 200 g of prosciutto crudo (cured ham)."]], m:[/crudo/,/crudo|prosciutto/], go:"which"},
+     {ex:[["Un etto e mezzo di prosciutto cotto.","150 g of cooked ham."]], m:[/cotto/,/cotto|prosciutto/], go:"slice"},
+     {ex:[["Del prosciutto, per favore.","Some prosciutto, please."]], m:[/prosciutto/], go:"kind"},
+     {ex:[["Un etto di mortadella.","100 g of mortadella."],["Vorrei del salame, un etto.","I'd like some salami, 100 g."]], m:[/mortadella|salam/], go:"slice"},
+     {ex:[["Vorrei del formaggio. Cosa mi consiglia?","I'd like some cheese. What do you recommend?"]], m:[/formaggi|consigli|pecorino|parmigiano/], go:"cheese"}]},
+   kind:{say:[["Crudo o cotto?","Cured or cooked?"]],
+    replies:[{ex:[["Crudo, per favore.","Cured, please."]], m:[/crudo/], go:"which"},{ex:[["Cotto.","Cooked."]], m:[/cotto/], go:"slice"}]},
+   which:{say:[["Parma o San Daniele?","Parma or San Daniele?"],["Quale vuole? Abbiamo Parma e San Daniele.","Which would you like? We have Parma and San Daniele."]],
+    replies:[{ex:[["Parma, grazie.","Parma, thanks."],["Il San Daniele.","The San Daniele."],["È uguale.","Either is fine."]], m:[/parma|daniele|quello|questo|uguale|indifferente|qualsiasi|consigli/], go:"slice"}]},
+   slice:{say:[["Lo taglio fine?","Shall I slice it thin?"],["Glielo affetto sottile?","Shall I slice it thin for you?"],["Così va bene lo spessore?","Is this thickness OK?"]],
+    replies:[{ex:[["Sì, fine, grazie.","Yes, thin, thanks."],["Sottile, per favore.","Thin, please."]], m:[/\bsi\b|fine|sottil|va bene|perfett/], go:"weigh"},
+     {ex:[["Un po' più spesso, per favore.","A little thicker, please."]], m:[/spess|grosso/], go:"weigh"}]},
+   cheese:{say:[["Questo pecorino è molto buono. Vuole assaggiare?","This pecorino is very good. Would you like to taste it?"],["Il parmigiano di trenta mesi è ottimo. Vuole provarlo?","The 30-month parmesan is excellent. Want to try it?"]],
+    replies:[{ex:[["Sì, grazie!","Yes, thanks!"],["Volentieri.","Gladly."]], m:[/\bsi\b|volentieri|certo/], go:"taste"},
+     {ex:[["No, grazie. Prendo un pezzo di parmigiano.","No thanks. I'll take a piece of parmesan."]], m:[/^no\b/], go:"piece"}]},
+   taste:{say:[["Ecco. Le piace?","Here you go. Do you like it?"],["Prego, assaggi. Com'è?","Go ahead, taste. How is it?"]],
+    replies:[{ex:[["Buonissimo! Ne prendo due etti.","Delicious! I'll take 200 g."],["Sì, mi piace. Un pezzo, per favore.","Yes, I like it. A piece, please."]], m:[/buon|piace|prendo|etti|etto|pezzo|ottim|\bsi\b/], go:"piece"},
+     {ex:[["È un po' forte. Avete qualcosa di più delicato?","It's a bit strong. Do you have something milder?"]], m:[/forte|delicat|altro|non mi piace/], go:"milder"}]},
+   milder:{say:[["Allora provi questo asiago, è più dolce.","Then try this asiago, it's milder."]],
+    replies:[{ex:[["Sì, questo è buono. Due etti, per favore.","Yes, this one's good. 200 g, please."]], m:[/./], go:"piece"}]},
+   piece:{say:[["Un pezzo così va bene?","Is a piece this size OK?"],["Taglio qui?","Shall I cut here?"]],
+    replies:[{ex:[["Sì, va bene.","Yes, that's fine."]], m:[/va bene|\bsi\b|perfett|ok/], go:"altro"},
+     {ex:[["Un po' più piccolo, per favore.","A little smaller, please."],["Un po' di più.","A bit more."]], m:[/piccol|meno|grand|di piu/], go:"trim"}]},
+   weigh:{say:[["Sono due etti e mezzo. Lascio?","It's 250 grams. Shall I leave it?"],["È un po' di più, va bene lo stesso?","It's a bit over, is that OK?"],["Ecco, centoventi grammi. Va bene?","There, 120 grams. All right?"]],
+    replies:[{ex:[["Sì, va bene.","Yes, that's fine."],["Va bene così.","It's fine like that."]], m:[/\bsi\b|va bene|lasci|perfett|\bok\b/], go:"altro"},
+     {ex:[["Un po' di meno, per favore.","A little less, please."],["No, è troppo.","No, that's too much."]], m:[/meno|troppo|^no\b/], go:"trim"}]},
+   trim:{say:[["Ecco, adesso è giusto.","There, now it's right."],["Certo, tolgo una fetta.","Sure, I'll take a slice off."]], then:"altro"},
+   altro:{say:[["Altro?","Anything else?"],["Qualcos'altro?","Something else?"],["Le serve altro?","Do you need anything else?"],["Poi?","And then?"]],
+    replies:[{ex:[["No, basta così, grazie.","No, that's all, thanks."],["Nient'altro, grazie.","Nothing else, thanks."]], m:[/basta|nient|niente|a posto|e tutto|^no\b/], go:"bye"},
+     {ex:[["Sì, anche delle olive.","Yes, some olives too."],["Anche un etto di olive verdi.","100 g of green olives too."]], m:[/olive/], go:"olives"},
+     {ex:[["Sì, un etto di mortadella.","Yes, 100 g of mortadella."],["Anche un po' di salame.","A bit of salami too."]], m:[/mortadella|salam|prosciutto|crudo|cotto|etto|etti/], go:"slice"},
+     {ex:[["Anche del formaggio.","Some cheese too."]], m:[/formaggi|pecorino|parmigiano/], go:"cheese"}]},
+   olives:{say:[["Verdi o nere?","Green or black?"],["Quante ne vuole?","How many would you like?"]],
+    replies:[{ex:[["Verdi, grazie.","Green, thanks."],["Un etto, per favore.","100 g, please."]], m:[/./], go:"altro"}]},
+   bye:{say:[["Ecco a lei. Paga alla cassa.","Here you go. You pay at the till."],["Ecco qua. Buona giornata!","Here you go. Have a good day!"]], replies:[BYE_REPLY]},
+   fin:{say:[], end:true}
+  }}
+};
+CONVOS.pizza.nodes.order2.replies = CONVOS.pizza.nodes.order.replies.slice(0,2);
+
+const HUH = [["Scusi, non ho capito.","Sorry, I didn't understand."],["Come, scusi?","Sorry, what?"],["Può ripetere, per favore?","Could you repeat that, please?"]];
+const TALK_MODES = [["script","Conversation"],["ear","Ear training"],["chat","Free chat with Claude"]];
+let tScene = CONVOS[store("talkScene")] ? store("talkScene") : "bar", tMode = store("talkMode") || "script";
+let showText = !!store("talkText"), tState = null;
+const sayLines = (n,v) => typeof n.say==="function" ? n.say(v) : (n.say||[]);
+const textOn = () => showText || !canSpeak;
+
+function renderTalk(){
+  $("#scenes").innerHTML = Object.entries(CONVOS).map(([k,s])=>`<button class="mode" type="button" data-sc="${k}" aria-pressed="${k===tScene}"><b>${esc(s.name)}</b><small>${esc(s.blurb)}</small></button>`).join("");
+  $("#talkModes").innerHTML = TALK_MODES.map(([k,n])=>`<button class="chip" type="button" data-tm="${k}" aria-pressed="${k===tMode}"${k==="chat"?" data-claude":""}>${n}</button>`).join("");
+  refreshClaudeBits();
+  talkIntro();
+}
+$("#scenes").onclick = e=>{ const b=e.target.closest("[data-sc]"); if(!b) return; tScene=b.dataset.sc; store("talkScene",tScene); if(canSpeak) speechSynthesis.cancel(); renderTalk(); };
+$("#talkModes").onclick = e=>{ const b=e.target.closest("[data-tm]"); if(!b) return; setTalkMode(b.dataset.tm); };
+function setTalkMode(m){ tMode=m; store("talkMode",m); renderTalk(); }
+$("#optText").checked = showText;
+$("#optText").onchange = e=>{ showText=e.target.checked; store("talkText",showText);
+  document.querySelectorAll("#talkCard .msg.them").forEach(m=>{ if(showText){ m.querySelector(".it").hidden=false; const b=m.querySelector('[data-show="it"]'); if(b) b.hidden=true; } }); };
+
+function talkIntro(){
+  const sc = CONVOS[tScene], c = $("#talkCard"); tState = null;
+  const what = {
+    script:`Listen to the ${sc.who.toLowerCase()}, then type your reply. What you say decides where the conversation goes. Stuck? Tap “What could I say?”.`,
+    ear:"Hear a line the staff might say and pick what it means. Every variation from this scene comes up.",
+    chat:"Claude plays the staff and answers whatever you write, in natural Italian, and quietly corrects your mistakes. Write English if you get stuck."
+  }[tMode];
+  const off = tMode==="chat" && claudeState!=="ready" && claudeState!=="loading";
+  c.innerHTML = `<div class="prompt"><span class="label">${esc(sc.name)}</span><p>${esc(what)}</p></div>
+    <div class="callout"><b>Good to know</b><p>${esc(sc.tip)}</p></div>
+    ${off ? `<p class="claude-off">Free chat needs Claude, which isn't available in this view (it works in the Claude-hosted version of the app). Try the scripted conversation instead.</p>`
+          : `<div class="row"><button class="btn" type="button" id="tStart">${{script:"Start the conversation",ear:"Start listening",chat:"Start chatting"}[tMode]}</button></div>`}`;
+  const s = $("#tStart"); if(s) s.onclick = ()=> tMode==="ear" ? earNext(true) : tMode==="chat" ? chatStart() : scriptStart();
+}
+
+/* chat log pieces */
+function chatShell(){
+  const sc = CONVOS[tScene];
+  $("#talkCard").innerHTML = `<div class="row" style="justify-content:space-between"><span class="label">${esc(sc.name)}${tMode==="chat"?" · Free chat":""}</span><button class="btn ghost" type="button" id="tRestart">Start over</button></div>
+    <div class="chat" id="chat" aria-live="polite"></div><div id="tctl"></div>`;
+  $("#tRestart").onclick = ()=>{ if(canSpeak) speechSynthesis.cancel(); tMode==="chat" ? chatStart() : scriptStart(); };
+  inputBar();
+}
+function inputBar(){
+  $("#tctl").innerHTML = `<form class="answer" id="tf"><input id="tans" autocomplete="off" autocapitalize="sentences" spellcheck="false" placeholder="Type your reply in Italian" aria-label="Your reply"><button class="btn" type="submit" id="tSend">Say it</button></form>
+    ${accentBar("tans")}${tMode==="script"?`<div class="row"><button class="btn ghost" type="button" id="hintBtn">What could I say?</button></div><div class="hints" id="hints" hidden></div>`:""}`;
+  $("#tf").onsubmit = e=>{ e.preventDefault(); const a=$("#tans").value.trim(); if(!a) return; tMode==="chat" ? chatTurn(a) : scriptTurn(a); };
+  const h=$("#hintBtn"); if(h) h.onclick = ()=>{ const box=$("#hints"); box.hidden=!box.hidden; if(!box.hidden) renderHints(); };
+}
+function addStage(t){ const p=document.createElement("p"); p.className="stage"; p.textContent=t; $("#chat").append(p); }
+function addThem(it,en){
+  const d=document.createElement("div"); d.className="msg them";
+  d.innerHTML = `<span class="who">${esc(CONVOS[tScene].who)}</span>
+    <div class="ctrl">${spkBtn(it)}${canSpeak?`<button class="mini" type="button" data-slow="${esc(it)}">Slow</button>`:""}<button class="mini" type="button" data-show="it"${textOn()?" hidden":""}>Show Italian</button><button class="mini" type="button" data-show="en">English</button></div>
+    <p class="it" lang="it"${textOn()?"":" hidden"}></p><p class="en" hidden></p>`;
+  d.querySelector(".it").textContent=it; d.querySelector(".en").textContent=en;
+  $("#chat").append(d); tState.last=it; d.scrollIntoView({block:"nearest",behavior:"smooth"}); return d;
+}
+function addMe(t){
+  const d=document.createElement("div"); d.className="msg me";
+  d.innerHTML = `<span class="who">You</span><p class="it" lang="it"></p><p class="fix" hidden></p>`;
+  d.querySelector(".it").textContent=t; $("#chat").append(d); d.scrollIntoView({block:"nearest",behavior:"smooth"}); return d;
+}
+function addTyping(){ const p=document.createElement("p"); p.className="stage"; p.textContent="…"; $("#chat").append(p); return p; }
+document.addEventListener("click", e=>{
+  const s=e.target.closest("[data-slow]"); if(s) speak(s.dataset.slow,.65);
+  const r=e.target.closest("[data-show]"); if(r){ const m=r.closest(".msg"); m.querySelector("."+r.dataset.show).hidden=false; r.hidden=true; }
+});
+function say(lines){ if(lines.length) setTimeout(()=>speak(lines.join(" ")),250); }
+
+/* scripted scenes */
+function scriptStart(){
+  const sc=CONVOS[tScene]; tState={v:sc.init(), node:null, ended:false, busy:false, last:""};
+  chatShell(); goNode(Array.isArray(sc.start)?pick(sc.start):sc.start);
+}
+function goNode(id){
+  const sc=CONVOS[tScene], spoken=[];
+  while(id){
+    const n=sc.nodes[id]; tState.node=id;
+    if(n.stage) addStage(n.stage);
+    const lines=sayLines(n,tState.v);
+    if(lines.length){ const [it,en]=pick(lines); addThem(it,en); spoken.push(it); }
+    if(n.end){ tState.ended=true; break; }
+    id = n.then || null;
+  }
+  say(spoken);
+  if(tState.ended) endPanel();
+  else { const h=$("#hints"); if(h) h.hidden=true; $("#tans").focus({preventScroll:true}); }
+}
+function renderHints(){
+  const n=CONVOS[tScene].nodes[tState.node];
+  $("#hints").innerHTML = n.replies.flatMap(r=>r.ex).map(([it,en])=>`<button type="button" class="choice" data-fill="${esc(it)}"><span lang="it">${esc(it)}</span> <small class="muted">${esc(en)}</small></button>`).join("")
+    + `<p class="note">Tap one to put it in the box, or write your own version.</p>`;
+  $("#hints").onclick = e=>{ const b=e.target.closest("[data-fill]"); if(!b) return; $("#tans").value=b.dataset.fill; $("#tans").focus(); };
+}
+function matchReply(ans, replies){
+  const a=norm(ans,false); let best=null, bs=0, bd=1e9;
+  for(const r of replies){
+    const s=r.m.reduce((k,re)=>k+(re.test(a)?1:0),0);
+    if(!s) continue;
+    const d=Math.min(...r.ex.map(([it])=>lev(a,norm(it,false))/Math.max(it.length,1)));
+    if(s>bs || (s===bs && d<bd)){ best=r; bs=s; bd=d; }
+  }
+  if(best) return best;
+  for(const r of replies) if(grade(ans, r.ex.map(x=>x[0])).g!=="wrong") return r;
+  return null;
+}
+async function scriptTurn(ans){
+  if(!tState || tState.ended || tState.busy) return;
+  $("#tans").value=""; const me=addMe(ans), n=CONVOS[tScene].nodes[tState.node];
+  let r=matchReply(ans,n.replies), check=null;
+  if(!r && sample){
+    tState.busy=true; $("#tSend").disabled=true; const t=addTyping();
+    try{ check=await claudeLook(ans,n,true); r=n.replies[check.pick]||null; }catch(e){ check=null; }
+    t.remove(); tState.busy=false; $("#tSend").disabled=false;
+  }
+  if(!r){
+    const [it,en]=pick(HUH); addThem(it,en); say([it]);
+    if(check && check.corrected) showFix(me.querySelector(".fix"), check);
+    const h=$("#hints"); if(h){ h.hidden=false; renderHints(); }
+    return;
+  }
+  feedback(me, ans, r, n, check);
+  if(r.do) r.do(tState.v, norm(ans,false));
+  goNode(r.go);
+}
+function feedback(me, ans, r, n, check){
+  const fx=me.querySelector(".fix"), g=grade(ans, r.ex.map(x=>x[0]));
+  if(g.g==="exact"||g.g==="accent"){ fx.hidden=false; fx.className="fix ok"; fx.textContent="✓ Perfetto"; return; }
+  if(check){ showFix(fx,check); return; }
+  fx.hidden=false; fx.innerHTML=`Also natural: <b lang="it"></b>`; fx.querySelector("b").textContent=g.t||r.ex[0][0];
+  if(sample) claudeLook(ans,n,false).then(res=>showFix(fx,res)).catch(()=>{});
+}
+function showFix(fx, res){
+  fx.hidden=false;
+  if(res.ok){ fx.className="fix ok"; fx.textContent="✓ Good Italian"; return; }
+  fx.className="fix"; fx.innerHTML=`Better: <b lang="it"></b><br><span></span>`;
+  fx.querySelector("b").textContent=res.corrected||""; fx.querySelector("span").textContent=res.note||"";
+}
+function claudeLook(ans, n, wantPick){
+  const sc=CONVOS[tScene];
+  const opts=n.replies.map((r,i)=>`${i}: ${r.ex.map(x=>x[0]).join(" / ")}`).join("\n");
+  const prompt = `${TUTOR}\n\nRole-play: the learner is talking to a ${sc.role}. The ${sc.who.toLowerCase()} just said: "${tState.last}"\nThe learner replied: "${ans}"\n\n`
+    + (wantPick ? `Which of these kinds of reply is closest to what the learner meant? Use -1 if none fits or the reply doesn't make sense here.\n${opts}\n\n` : "")
+    + `Judge the learner's Italian as something said out loud in a shop or café: is it understandable, correct and natural? Ignore missing accents, capitals and punctuation. Short answers like "Sì, grazie" are fine.\n\n`
+    + `Reply with only JSON: {${wantPick?`"pick":number,`:""}"ok":true|false,"corrected":"the learner's line with the fewest changes needed to be correct and natural (unchanged if ok)","note":"one short plain-English sentence explaining the fix; empty if ok"}`;
+  return sample.json(prompt,{modelTier:"quick"});
+}
+function endPanel(){
+  const sc=CONVOS[tScene];
+  $("#tctl").innerHTML = `<div class="slip"><span class="verdict v-good">Fatto!</span><p class="note">Run it again: the staff will word things differently. Next time try to ${esc(sc.ideas)}.</p>
+    <div class="row"><button class="btn" type="button" id="tAgain">Go again</button><button class="btn ghost" type="button" id="tEar">Ear training for this scene</button></div></div>`;
+  $("#tAgain").onclick=scriptStart; $("#tEar").onclick=()=>{ setTalkMode("ear"); earNext(true); };
+}
+
+/* ear training: every staff line in the scene, heard first, then pick the meaning */
+let earQ=null, earTally={n:0,c:0};
+function earPool(){
+  const sc=CONVOS[tScene], v=sc.init(true), seen=new Set(), out=[];
+  for(const n of Object.values(sc.nodes)) for(const [it,en] of sayLines(n,v)) if(!seen.has(it)){ seen.add(it); out.push([it,en]); }
+  for(const [it,en] of HUH) out.push([it,en]);
+  return out;
+}
+function earNext(fresh){
+  if(fresh) earTally={n:0,c:0};
+  const pool=earPool(); let cand=pool.filter(x=>!earQ||x[0]!==earQ[0]); const q=pick(cand);
+  const others=shuffle(pool.filter(x=>x[1]!==q[1])).filter((x,i,a)=>a.findIndex(y=>y[1]===x[1])===i).slice(0,3);
+  earQ=q; const choices=shuffle([q,...others]), sc=CONVOS[tScene];
+  $("#talkCard").innerHTML = `<div class="row" style="justify-content:space-between"><span class="label">Ear training · ${esc(sc.name)}</span><span class="tally"><span>Correct <b>${earTally.c}/${earTally.n}</b></span></span></div>
+    <div class="prompt"><p class="muted">What did the ${esc(sc.who.toLowerCase())} say?</p>
+    <div class="row">${canSpeak?`<button class="btn" type="button" id="eP">▶ Play</button><button class="btn ghost" type="button" data-slow="${esc(q[0])}">Slow</button>`:""}</div>
+    <p class="big" lang="it" id="eIt"${canSpeak?" hidden":""}></p></div>
+    <div class="choices" id="eCh">${choices.map((c,i)=>`<button class="choice" type="button" data-i="${i}">${esc(c[1])}</button>`).join("")}</div><div id="eOut"></div>`;
+  $("#eIt").textContent=q[0];
+  if(canSpeak){ $("#eP").onclick=()=>speak(q[0]); speak(q[0]); }
+  let done=false;
+  $("#eCh").onclick=e=>{ const b=e.target.closest(".choice"); if(!b||done) return; done=true;
+    const ok=choices[+b.dataset.i]===q; earTally.n++; if(ok) earTally.c++;
+    $("#eCh").querySelectorAll(".choice").forEach((x,i)=>{ if(choices[i]===q) x.classList.add("right"); else if(x===b) x.classList.add("wrong"); });
+    $("#eIt").hidden=false;
+    $("#eOut").innerHTML=`<div class="slip"><span class="verdict v-${ok?"good":"bad"}">${ok?"Capito!":"Not quite"}</span><div class="row"><button class="btn" type="button" id="eN">Next</button></div></div>`;
+    $("#eN").onclick=()=>earNext(false); $("#eN").focus({preventScroll:true}); };
+}
+
+/* free chat: Claude plays the staff */
+let chatLog=[];
+function chatStart(){ if(!sample){ talkIntro(); return; } tState={last:"",busy:false}; chatLog=[]; chatShell(); chatTurn(""); }
+async function chatTurn(ans){
+  if(tState.busy) return; tState.busy=true; $("#tSend").disabled=true;
+  let me=null; if(ans){ $("#tans").value=""; me=addMe(ans); }
+  const sc=CONVOS[tScene], t=addTyping();
+  const hist=chatLog.map(m=>`${m.me?"Learner":sc.who}: ${m.it}`).join("\n");
+  const prompt = `You are role-playing a ${sc.role} in Italy. You are talking with an English-speaking beginner who is rehearsing for a trip. Stay in character and speak natural, everyday spoken Italian the way real staff talk: short (one or two sentences), Lei with one customer or voi with a group, and the usual set phrases. Vary your wording like a real person. Move the interaction along realistically and let it end naturally (payment, goodbye).\nIf the learner writes English or gets stuck, stay in character, keep it simple, and put the Italian they needed in "fix".\n\n`
+    + (hist ? `Conversation so far:\n${hist}\n\n` : "")
+    + (ans ? `The learner just said: "${ans}"\n\n` : `Open the interaction with your first line.\n\n`)
+    + `Reply with only JSON: {"it":"your next line in Italian","en":"its English translation","fix":"${ans?"if the learner's last line has a mistake or sounds unnatural, the corrected Italian; otherwise empty":"empty"}","note":"if fix is not empty, one short plain-English explanation; otherwise empty","end":true if the interaction is now over, else false}`;
+  try{
+    const r=await sample.json(prompt,{modelTier:"default",cache:false});
+    t.remove();
+    if(ans) chatLog.push({me:true,it:ans});
+    if(me && r.fix) showFix(me.querySelector(".fix"),{ok:false,corrected:r.fix,note:r.note});
+    else if(me){ const f=me.querySelector(".fix"); f.hidden=false; f.className="fix ok"; f.textContent="✓"; }
+    if(r.it){ addThem(r.it, r.en||""); chatLog.push({me:false,it:r.it}); say([r.it]); }
+    if(r.end){ $("#tctl").innerHTML=`<div class="slip"><span class="verdict v-good">Fatto!</span><div class="row"><button class="btn" type="button" id="tAgain">Chat again</button></div></div>`; $("#tAgain").onclick=chatStart; }
+  }catch(e){ t.remove(); addStage(claudeErr(e)); }
+  finally{ tState.busy=false; const s=$("#tSend"); if(s){ s.disabled=false; $("#tans").focus({preventScroll:true}); } }
+}
+
+/* voice picker */
+function renderVoiceSel(){
+  const sel=$("#voiceSel"); if(!sel) return;
+  if(!canSpeak){ sel.closest("label").hidden=true; return; }
+  const cur=store("voice")||"";
+  sel.innerHTML = `<option value="">Best available</option>` + itVoices.map(v=>`<option value="${esc(v.voiceURI)}"${v.voiceURI===cur?" selected":""}>${esc(v.name)}${voiceRank(v)>=3?" ★":""}</option>`).join("");
+  const tip=$("#voiceTip"); const good=itVoices.some(v=>voiceRank(v)>=2);
+  tip.hidden = good;
+  tip.textContent = itVoices.length ? "For a more natural voice on iPhone or iPad: Settings → Accessibility → Spoken Content → Voices → Italian, download an Enhanced or Premium voice, then reload this page."
+    : "No Italian voice found on this device. On iPhone: Settings → Accessibility → Spoken Content → Voices → Italian.";
+}
+$("#voiceSel").onchange = e=>{ store("voice", e.target.value); speak("Buongiorno! Un caffè, per favore."); };
+
 /* ---------------- boot ---------------- */
-renderModes(); renderFilters(); renderTally(); next();
+renderModes(); renderFilters(); renderTally(); next(); renderTalk(); renderVoiceSel();
 show(store("tab") || "learn");
 </script>
 
